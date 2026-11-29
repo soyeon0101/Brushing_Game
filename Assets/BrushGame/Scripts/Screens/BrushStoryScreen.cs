@@ -118,6 +118,20 @@ namespace BrushGame
 
     public bool Measured { get; private set; }
 
+    /// <summary>페이지 게이지 시간 배율. 시연용(DEMO_BUILD)에서 줄인다 (0이면 바로 참)</summary>
+    public float BrushSecScale { get; set; } = 1f;
+
+    /// <summary>동화 음성을 기다리는 방식</summary>
+    public enum VoiceWait
+    {
+      [InspectorName("끝까지 (이야기 + 힌트)")] Full,
+      [InspectorName("힌트 빼고 이야기만")] SkipHint,
+      [InspectorName("안 기다림 (게이지 차면 바로)")] None,
+    }
+
+    /// <summary>시연용(DEMO_BUILD)에서 바꾼다. 평소엔 끝까지</summary>
+    public VoiceWait StoryVoice { get; set; } = VoiceWait.Full;
+
     /// <param name="characterId">고른 캐릭터. 페이지 그림을 고른다</param>
     /// <param name="remeasure">true = 보호자 설정의 다시 재기 (측정 페이지만 + 결과 한 장)</param>
     public void Setup(string nickname, string characterId, bool remeasure)
@@ -187,7 +201,9 @@ namespace BrushGame
       {
         _idleT += Time.deltaTime;
       }
-      SetGauge(_pageT / page.brushSec);
+      // 배율이 0이면 바로 찬다
+      var brushSec = page.brushSec * BrushSecScale;
+      SetGauge(brushSec > 0f ? _pageT / brushSec : 1f);
       var lost = _lostT >= 1f;
       var idle = !lost && _idleT >= _idleHintSec;
       _guide.text = lost ? _handLostLine : idle ? _idleLine : page.guide;
@@ -205,7 +221,7 @@ namespace BrushGame
       _saidIdle = idle;
 
       // 이야기를 다 들려준 뒤에 넘긴다 (음성 안내를 끄면 바로)
-      if (_pageT >= page.brushSec && !SoundManager.VoiceBusy)
+      if (_pageT >= brushSec && (StoryVoice == VoiceWait.None || !SoundManager.VoiceBusy))
       {
         Advance();
       }
@@ -305,7 +321,7 @@ namespace BrushGame
       else
       {
         SoundManager.Voice($"story_{index + 1}", SoundManager.Say.Interrupt);
-        if (page.brushSec > 0f)
+        if (page.brushSec > 0f && StoryVoice == VoiceWait.Full)
         {
           SoundManager.Voice($"story_{index + 1}_hint", SoundManager.Say.Queue);
         }

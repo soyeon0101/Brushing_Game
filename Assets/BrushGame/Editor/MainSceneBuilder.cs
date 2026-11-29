@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using BrushGame.HandTracking;
 using UnityEditor;
+using UnityEditor.Build;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -496,11 +497,50 @@ namespace BrushGame.EditorTools
     [MenuItem("BrushGame/Story/Brush Story - On")]
     public static void BrushStoryOn() => SetBrushStoryLinked(true);
 
+    /// <summary>
+    ///   시연용: 구역당 양치 3초, 동화 게이지 짧게, 측정 조건 낮춤 (값은 GameFlow "시연용 값").
+    ///   씬은 건드리지 않고 빌드 표식 DEMO_BUILD를 Android·PC에 넣고 뺀다. 켜고 APK를 빌드하면 시연용 APK
+    /// </summary>
+    [MenuItem("BrushGame/Demo/Demo Mode - On")]
+    public static void DemoModeOn() => SetDemoMode(true);
+
+    [MenuItem("BrushGame/Restore/Demo Mode - Off")]
+    public static void DemoModeOff() => SetDemoMode(false);
+
     // 씬 저장은 플레이 중에 할 수 없어서, 플레이 중에는 메뉴를 흐리게 한다
     [MenuItem("BrushGame/Add Brush Story To Scene", true)]
     [MenuItem("BrushGame/Restore/Brush Story - Off", true)]
     [MenuItem("BrushGame/Story/Brush Story - On", true)]
+    [MenuItem("BrushGame/Demo/Demo Mode - On", true)]
+    [MenuItem("BrushGame/Restore/Demo Mode - Off", true)]
     private static bool NotPlaying() => !EditorApplication.isPlayingOrWillChangePlaymode;
+
+    private const string DemoSymbol = "DEMO_BUILD";
+
+    private static void SetDemoMode(bool on)
+    {
+      if (WarnIfPlaying())
+      {
+        return;
+      }
+      // 에디터에서 시험할 때(PC)와 APK(Android)가 같게 둘 다 바꾼다
+      foreach (var target in new[] { NamedBuildTarget.Android, NamedBuildTarget.Standalone })
+      {
+        var symbols = new List<string>(PlayerSettings.GetScriptingDefineSymbols(target)
+          .Split(new[] { ';' }, System.StringSplitOptions.RemoveEmptyEntries));
+        symbols.Remove(DemoSymbol);
+        if (on)
+        {
+          symbols.Add(DemoSymbol);
+        }
+        PlayerSettings.SetScriptingDefineSymbols(target, string.Join(";", symbols));
+      }
+      // 프로젝트 설정 파일에 바로 써 둔다 (안 하면 에디터를 닫을 때까지 파일이 그대로라 커밋·빌드 기록이 어긋난다)
+      AssetDatabase.SaveAssets();
+      Debug.Log(on
+        ? "[BrushGame] 시연용 켬: 구역당 양치·동화 게이지가 짧아집니다. 이 상태로 APK를 빌드하면 시연용입니다."
+        : "[BrushGame] 시연용 끔: 원래 시간(보호자 설정의 구역당 시간, 동화 원래 게이지)으로 돌아갑니다.");
+    }
 
     /// <summary>MCP로 실행하면 흐린 메뉴도 불릴 수 있어서 한 번 더 막는다</summary>
     private static bool WarnIfPlaying()

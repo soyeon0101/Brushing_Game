@@ -128,7 +128,10 @@ MCP for Unity에서는 `execute_menu_item`으로 메뉴 경로를 그대로 실�
 | 로비 **반짝 배지** 버튼 → 우주 항해 지도 | `BrushGame/Restore/Badge Button - Badge Box` | `BrushGame/Lobby/Badge Button - Space Map` | 로비 버튼이 "반짝 배지"(메달 그림), 누르면 배지함 |
 | 로비 **스티커판** 버튼 → 파트너 방 (로봇 "내 친구") | `BrushGame/Restore/Sticker Button - Sticker Board` | `BrushGame/Lobby/Sticker Button - Partner Room` | 로비 버튼이 "스티커판", 누르면 칭찬 스티커판 |
 | 처음 치료 시작 때 **양치 동화(측정)** 추가 + 설정 "양치 기준 다시 재기" | `BrushGame/Restore/Brush Story - Off` | `BrushGame/Story/Brush Story - On` | 치료 시작 → 바로 환자 확인, 설정 게임 탭에 "양치 기준" 줄이 없음, 판정은 기본 기준만 (측정·갱신 안 함, `BrushInputHub._calibrationEnabled` 꺼짐) |
+| **시연용** (구역별 양치 3·3·2·2초, 뒤 두 구역 연출 절반, 동화 게이지 ×0.5, 측정 조건 왕복 3번·1.5초) | `BrushGame/Restore/Demo Mode - Off` | `BrushGame/Demo/Demo Mode - On` | 빌드 표식(Player Settings → Scripting Define Symbols, Android·PC)에 `DEMO_BUILD`가 없음, 양치가 보호자 설정 시간(기본 20초)으로 돌아옴 |
 
+- 시연용은 씬을 건드리지 않고 빌드 표식 `DEMO_BUILD`로 켠다. 켠 상태로 APK를 빌드하면 시연용 APK다. 시간 값은 `GameFlow`의 "시연용 값"(`_demoZoneSecondsByZone` 구역별 양치 시간, `_demoZoneFxScale` 구역별 연출 배율, `_demoStoryScale`, `_demoStoryVoice`, `_demoMinSwings`, `_demoMinMovingSec`)에서 바꾼다. 한계가 없어서 0이면 바로 넘어간다 (구역 0초 = 닦자마자 구역 끝, 게이지 배율 0 = 바로 참). 동화는 평소엔 음성이 끝나야 넘어가지만, 시연용은 기본으로 음성을 기다리지 않는다(`_demoStoryVoice` = 안 기다림, 다음 장 음성이 하던 말을 끊음). 끝까지 들려주려면 "끝까지"나 "힌트 빼고 이야기만"으로 바꾼다. 구역마다 확대·퇴치 연출(약 4초)은 시간과 상관없이 남는다.
+- 시연용은 처음 가입할 때 입력 칸을 미리 채운다: 보호자 이름 "보호자", 이메일 `DCU@brushy.app`, 닉네임 "디쿠" (`_demoGuardianName`, `_demoEmail`, `_demoNickname`). 동의 체크, 나이·캐릭터 카드는 그대로 직접 누른다. 이미 가입한 저장 파일이면 저장된 값이 나온다. 저장 파일·보호자 설정 값은 바꾸지 않고 실행 중에만 덮어 쓴다. 메뉴를 누르면 다시 컴파일된다.
 - 꺼 둔 화면(배지함, 스티커판)과 그 기록 계산은 그대로 남아 있어서, 되돌리면 그동안의 기록도 보인다.
 - 치료 후 흐름(완료 → 스티커판 → 우주 항해 지도 → 로비)은 위 스위치와 상관없이 그대로다.
 - 화면을 새로 만들 때: `BrushGame/Add Space Map To Scene`, `BrushGame/Add Partner Room To Scene` (이미 있으면 다시 만든다).
