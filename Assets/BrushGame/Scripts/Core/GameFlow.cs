@@ -54,6 +54,25 @@ namespace BrushGame
     [SerializeField] private StickerSlot _stickerSlot = StickerSlot.StickerBoard;
     [SerializeField] private BadgeSlot _badgeSlot = BadgeSlot.SpaceMap;
 
+    [Header("시연용 값 (빌드 표식 DEMO_BUILD가 있을 때만 쓴다. BrushGame/Demo 메뉴로 켜고 끈다)")]
+    [Tooltip("구역별 양치 시간 (초, 소수 가능). 순서: 왼쪽 위, 오른쪽 위, 왼쪽 아래, 오른쪽 아래. 보호자 설정 값 대신 쓴다. 0이면 닦자마자 구역이 끝난다")]
+    [SerializeField] private float[] _demoZoneSecondsByZone = { 3f, 3f, 2f, 2f };
+    [Tooltip("구역별 연출(입 보여 주기·확대·충치균 퇴치·축소) 시간 배율. 1 = 그대로, 0.5 = 절반. 앞 구역은 보여 주고 뒤 구역은 빨리")]
+    [SerializeField] private float[] _demoZoneFxScale = { 1f, 1f, 0.5f, 0.5f };
+    [Tooltip("동화 페이지 게이지 시간 배율 (0.5 = 1.5초 → 0.75초, 3.5초 → 1.75초). 0이면 바로 찬다")]
+    [SerializeField, Min(0f)] private float _demoStoryScale = 0.5f;
+    [Tooltip("동화 음성을 기다리는 방식. 안 기다림이면 게이지가 차는 대로 넘기고 다음 장 음성이 하던 말을 끊는다. 끝까지면 1장 약 15초")]
+    [SerializeField] private BrushStoryScreen.VoiceWait _demoStoryVoice = BrushStoryScreen.VoiceWait.None;
+    [Tooltip("측정을 쓰는 조건: 왕복 수 (평소 4번). 동화가 짧아져도 측정이 버려지지 않게 낮춘다")]
+    [SerializeField, Min(0)] private int _demoMinSwings = 3;
+    [Tooltip("측정을 쓰는 조건: 움직인 시간 (평소 4초)")]
+    [SerializeField, Min(0f)] private float _demoMinMovingSec = 1.5f;
+    [Tooltip("가입 화면에 미리 채울 보호자 이름 (시연 중에 글자를 치지 않게)")]
+    [SerializeField] private string _demoGuardianName = "보호자";
+    [SerializeField] private string _demoEmail = "DCU@brushy.app";
+    [Tooltip("닉네임 화면에 미리 채울 닉네임")]
+    [SerializeField] private string _demoNickname = "디쿠";
+
     private ScreenBase _current;
     private PlayerProfile _draft = new PlayerProfile();
     private PatientInfo _patient;
@@ -64,6 +83,22 @@ namespace BrushGame
     private bool _mapAfterStickers;
 
     private static SaveData Data => SaveStore.Data;
+
+    /// <summary>
+    ///   시연용 빌드인지. 프로젝트 설정의 빌드 표식(Scripting Define Symbol) DEMO_BUILD로 정해서
+    ///   씬을 건드리지 않고, 그 표식으로 빌드한 APK에 그대로 들어간다
+    /// </summary>
+    private static bool DemoMode
+    {
+      get
+      {
+#if DEMO_BUILD
+        return true;
+#else
+        return false;
+#endif
+      }
+    }
 
     private void Awake()
     {
@@ -78,6 +113,7 @@ namespace BrushGame
     private void Start()
     {
       Data.settings.ApplyAudio();
+      ApplyDemoMode();
 
       _title.StartPressed += () =>
       {
@@ -97,7 +133,7 @@ namespace BrushGame
         _consent.BackPressed += () => Show(_title);
         _consent.Confirmed += () =>
         {
-          _signup.Setup(Data.account);
+          _signup.Setup(SignupAccount());
           Show(_signup);
         };
         _signup.BackPressed += () =>
@@ -124,7 +160,7 @@ namespace BrushGame
       {
         if (_signup != null)
         {
-          _signup.Setup(Data.account);
+          _signup.Setup(SignupAccount());
           Show(_signup);
         }
         else
@@ -142,7 +178,8 @@ namespace BrushGame
       _characterSelect.Confirmed += id =>
       {
         _draft.characterId = id;
-        _nickname.Setup(_catalog.FindCharacter(id), _draft.nickname);
+        var nickname = DemoMode && string.IsNullOrEmpty(_draft.nickname) ? _demoNickname : _draft.nickname;
+        _nickname.Setup(_catalog.FindCharacter(id), nickname);
         Show(_nickname);
       };
       _nickname.BackPressed += () => Show(_characterSelect);
@@ -223,6 +260,7 @@ namespace BrushGame
       _loading.Finished += () =>
       {
         _brushing.Setup(_patient, Data.settings.zoneSeconds, _catalog.FindCharacter(Data.profile.characterId));
+        _brushing.SetZoneOverrides(DemoMode ? _demoZoneSecondsByZone : null, DemoMode ? _demoZoneFxScale : null);
         Show(_brushing);
       };
       _brushing.QuitRequested += ShowLobby;
@@ -289,6 +327,39 @@ namespace BrushGame
       _title, _consent, _signup, _ageSelect, _characterSelect, _nickname, _lobby, _patientBook, _patientIntro,
       _cameraReady, _loading, _brushing, _complete, _photoFrame, _stickers, _spaceMap, _badges, _partnerRoom, _story,
     }, s => s != null);
+
+    /// <summary>
+    ///   시연용이면 동화 게이지를 줄이고, 짧아진 측정도 버려지지 않게 측정 조건을 낮춘다.
+    ///   양치 시간은 양치 화면을 열 때 바꾼다.
+    /// </summary>
+    private void ApplyDemoMode()
+    {
+      if (!DemoMode)
+      {
+        return;
+      }
+      if (_story != null)
+      {
+        _story.BrushSecScale = _demoStoryScale;
+        _story.StoryVoice = _demoStoryVoice;
+      }
+      var hub = FindFirstObjectByType<BrushInputHub>(FindObjectsInactive.Include);
+      if (hub != null)
+      {
+        hub.SetMeasureMinimum(_demoMinSwings, _demoMinMovingSec);
+      }
+      Debug.Log($"[BrushGame] 시연용: 구역별 {string.Join("/", _demoZoneSecondsByZone)}초 (연출 ×{string.Join("/", _demoZoneFxScale)}), 동화 게이지 ×{_demoStoryScale}, 동화 음성 {_demoStoryVoice}, 측정 조건 왕복 {_demoMinSwings}번·{_demoMinMovingSec}초");
+    }
+
+    /// <summary>가입 화면에 넣을 값. 시연용이고 아직 가입 전이면 미리 채운 이름·이메일 (버튼만 누르면 넘어가게)</summary>
+    private GuardianAccount SignupAccount()
+    {
+      if (DemoMode && string.IsNullOrEmpty(Data.account?.guardianName))
+      {
+        return new GuardianAccount { guardianName = _demoGuardianName, email = _demoEmail };
+      }
+      return Data.account;
+    }
 
     /// <summary>가입을 마친 뒤: 프로필이 있으면 로비, 없으면 프로필 만들기(나이 고르기)부터</summary>
     private void ShowAfterSignup()

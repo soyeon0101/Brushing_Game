@@ -62,6 +62,16 @@ namespace BrushGame
       }
     }
 
+    /// <summary>측정을 쓰는 조건을 바꾼다 (시연용에서 짧은 측정도 쓰도록). 씬 값은 그대로, 실행 중에만 바뀐다</summary>
+    public void SetMeasureMinimum(int minSwings, float minMovingSec)
+    {
+      if (_camera != null)
+      {
+        _camera.CalibrationRules.minSwings = minSwings;
+        _camera.CalibrationRules.minMovingSec = minMovingSec;
+      }
+    }
+
     /// <summary>
     ///   기록을 끝내고 쓸 만하면 calibration에 반영한다. 반영했으면 true.
     ///   fresh = 동화·다시 재기처럼 새로 잰 값 (그대로 쓴다), false = 양치 한 판 (조금씩 섞는다).

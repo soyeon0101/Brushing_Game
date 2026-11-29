@@ -125,7 +125,10 @@ namespace BrushGame
 
     private readonly float[] _progress = new float[4];
     private readonly bool[] _photoTaken = new bool[4];
-    private int _zoneSeconds = 25;
+    private float _zoneSeconds = 25f;
+    // 시연용(DEMO_BUILD): 구역마다 닦는 시간·연출 배율을 따로 (없으면 모든 구역이 _zoneSeconds, 연출 그대로)
+    private float[] _zoneSecondsOverride;
+    private float[] _zoneFxScale;
     private int _zone;
     private Phase _phase;
     private float _phaseT;
@@ -165,12 +168,29 @@ namespace BrushGame
     private string ZoneLine => $"{ZoneNames[_zone]}를 닦아줘!";
     private bool IsUpper(int zone) => zone < 2;
 
-    public void Setup(PatientInfo patient, int zoneSeconds, PlayerCharacter character)
+    /// <summary>이 구역에서 닦아야 하는 시간 (시연용이면 구역별 값)</summary>
+    private float ZoneSecondsFor(int zone) =>
+      _zoneSecondsOverride != null && zone < _zoneSecondsOverride.Length ? Mathf.Max(0f, _zoneSecondsOverride[zone]) : _zoneSeconds;
+
+    /// <summary>지금 구역의 연출(입 보여 주기·확대·퇴치·축소) 시간 배율</summary>
+    private float ZoneFx => _zoneFxScale != null && _zone < _zoneFxScale.Length ? Mathf.Max(0f, _zoneFxScale[_zone]) : 1f;
+
+    private float ZoomSec => Mathf.Max(0.01f, _zoomSec * ZoneFx);
+
+    /// <summary>시연용: 구역마다 닦는 시간과 연출 배율을 따로 준다 (null이면 평소대로). Setup 뒤에 부른다</summary>
+    public void SetZoneOverrides(float[] seconds, float[] fxScale)
+    {
+      _zoneSecondsOverride = seconds;
+      _zoneFxScale = fxScale;
+    }
+
+    public void Setup(PatientInfo patient, float zoneSeconds, PlayerCharacter character)
     {
       // 안내는 로봇 친구가 한다 (문구가 환자를 "친구"라고 3인칭으로 부르므로)
       ArtSlot.Apply(_guidePortrait, _guideSprite != null ? _guideSprite : patient.Portrait);
       _patientId = patient.id;
       _battle.SetHeroFrames(character?.battle);
+      // 보호자 설정 범위(10~60초). 시연용(DEMO_BUILD)은 SetZoneOverrides의 구역별 값을 써서 이 범위에 안 걸린다
       _zoneSeconds = Mathf.Clamp(zoneSeconds, GuardianSettings.MinZoneSeconds, GuardianSettings.MaxZoneSeconds);
 
       // 환자가 바뀌면 그림도 바뀌어야 하므로, 그림이 없는 환자는 임시 도형으로 되돌린다
@@ -289,7 +309,7 @@ namespace BrushGame
       switch (_phase)
       {
         case Phase.Overview:
-          if (_phaseT >= _overviewSec)
+          if (_phaseT >= _overviewSec * ZoneFx)
           {
             StartZoomIn();
           }
@@ -304,7 +324,7 @@ namespace BrushGame
           UpdateBrushing(Time.deltaTime);
           break;
         case Phase.Defeat:
-          if (_phaseT >= _defeatSec)
+          if (_phaseT >= _defeatSec * ZoneFx)
           {
             StartZoomOut();
           }
@@ -318,7 +338,7 @@ namespace BrushGame
           {
             StartOverview(_zone + 1);
           }
-          else if (_phaseT >= _zoomSec + _finishHoldSec)
+          else if (_phaseT >= ZoomSec + _finishHoldSec)
           {
             _phase = Phase.Finished;
             if (_input.EndMeasure(SaveStore.Data.brushCalibration, fresh: false))
@@ -355,7 +375,7 @@ namespace BrushGame
       SetPhase(Phase.ZoomIn);
       SoundManager.Sfx("zone_start", 0.8f);
       var focus = new Vector2(0f, IsUpper(_zone) ? _focusY : -_focusY);
-      _zoom.Focus((RectTransform)_zones[_zone].transform, focus, _zoomScale, _zoomSec);
+      _zoom.Focus((RectTransform)_zones[_zone].transform, focus, _zoomScale, ZoomSec);
     }
 
     private void StartBrushing()
@@ -417,7 +437,8 @@ namespace BrushGame
       if (brushing)
       {
         var multiplier = tooFast ? _tooFastMultiplier : 1f;
-        _progress[_zone] = Mathf.Min(1f, _progress[_zone] + dt * multiplier / _zoneSeconds);
+        var zoneSec = ZoneSecondsFor(_zone);
+        _progress[_zone] = zoneSec > 0f ? Mathf.Min(1f, _progress[_zone] + dt * multiplier / zoneSec) : 1f;
       }
       _idleT = visible && !brushing ? _idleT + dt : 0f;
       var idle = _idleT >= _idleLineDelay;
@@ -468,7 +489,7 @@ namespace BrushGame
     {
       SetPhase(Phase.ZoomOut);
       _battle.Hide();
-      _zoom.ZoomOut(_zoomSec);
+      _zoom.ZoomOut(ZoomSec);
       if (_zone + 1 >= _zones.Length)
       {
         ShowGuide("다 닦았어! 정말 고마워!");
@@ -497,7 +518,7 @@ namespace BrushGame
         character_id = data.profile.characterId,
         meal = SaveData.SlotName(SaveData.SlotAt(now)),
         played_on = SaveData.DateKey(now),
-        zone_seconds = _zoneSeconds,
+        zone_seconds = Mathf.CeilToInt(ZoneSecondsFor(0)),
         input_kind = _input.UsingKeyboard ? "keyboard" : "camera",
         app_version = Application.version,
       };
@@ -654,7 +675,7 @@ namespace BrushGame
 
     private void RefreshHud()
     {
-      var sec = Mathf.CeilToInt((1f - _progress[_zone]) * _zoneSeconds);
+      var sec = Mathf.CeilToInt((1f - _progress[_zone]) * ZoneSecondsFor(_zone));
       _timer.text = $"{sec / 60}:{sec % 60:00}";
       _zoneCount.text = $"{_zone + 1}/{_zones.Length}";
 
